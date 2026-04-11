@@ -110,15 +110,38 @@ class RushPainter extends CustomPainter {
       // Border
       canvas.drawRect(rect, borderPaint);
 
-      // Segment divider line
+      // Segment divider line — thicker and brighter so transitions are obvious
       final dividerPaint = Paint()
-        ..color = Colors.white.withValues(alpha: 0.3)
-        ..strokeWidth = 2;
+        ..color = Colors.white.withValues(alpha: 0.6)
+        ..strokeWidth = 3;
       canvas.drawLine(
-        Offset(seg.startX, trackTop),
-        Offset(seg.startX, trackTop + ColorRushGame.trackHeight),
+        Offset(seg.startX, trackTop - 8),
+        Offset(seg.startX, trackTop + ColorRushGame.trackHeight + 8),
         dividerPaint,
       );
+    }
+
+    // Draw upcoming color labels above the track for each visible segment ahead of ball
+    final ballX = size.width * ColorRushGame.ballScreenRatio;
+    final labelPaint = Paint();
+    for (final seg in game.segments) {
+      // Only label segments that are ahead of the ball and on screen
+      if (seg.startX > ballX && seg.startX < size.width) {
+        // Draw a small color circle preview above the track at the segment start
+        final previewX = seg.startX + 20;
+        final previewY = trackTop - 22;
+        labelPaint.color = seg.color;
+        canvas.drawCircle(Offset(previewX, previewY), 8, labelPaint);
+        // White border
+        canvas.drawCircle(
+          Offset(previewX, previewY),
+          8,
+          Paint()
+            ..color = Colors.white.withValues(alpha: 0.5)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5,
+        );
+      }
     }
   }
 

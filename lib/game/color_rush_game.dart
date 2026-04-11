@@ -11,7 +11,7 @@ class ColorRushGame {
   ];
 
   // Ball position (fixed X ratio on screen)
-  static const double ballScreenRatio = 0.25;
+  static const double ballScreenRatio = 0.18; // further left = more preview of upcoming track
   static const double ballRadius = 20.0;
   static const double trackHeight = 120.0;
 
@@ -27,6 +27,11 @@ class ColorRushGame {
   bool _gameOver = false;
   bool _started = false;
   double _scrollOffset = 0.0;
+
+  // Grace period: when entering a new color segment, allow time to react
+  double _graceTimer = 0.0;
+  static const double _graceDuration = 0.35; // 350ms grace on segment transitions
+  int? _lastSegmentColorIndex; // track which segment we were on last frame
 
   // Segments
   final List<TrackSegment> _segments = [];
@@ -68,14 +73,16 @@ class ColorRushGame {
 
   double _segmentWidth(int stage) {
     final rng = Random(_seedCounter + stage * 7);
-    if (stage < 10) {
-      return 300.0 + rng.nextDouble() * 200.0; // 300-500
-    } else if (stage < 25) {
+    if (stage < 8) {
+      return 500.0 + rng.nextDouble() * 300.0; // 500-800 (very long, easy start)
+    } else if (stage < 20) {
+      return 350.0 + rng.nextDouble() * 250.0; // 350-600
+    } else if (stage < 35) {
       return 200.0 + rng.nextDouble() * 200.0; // 200-400
-    } else if (stage < 40) {
-      return 100.0 + rng.nextDouble() * 100.0; // 100-200
+    } else if (stage < 50) {
+      return 120.0 + rng.nextDouble() * 130.0; // 120-250
     } else {
-      return 60.0 + rng.nextDouble() * 90.0; // 60-150
+      return 80.0 + rng.nextDouble() * 100.0; // 80-180
     }
   }
 
@@ -86,9 +93,11 @@ class ColorRushGame {
     _gameOver = false;
     _started = true;
     _scrollOffset = 0.0;
-    _baseSpeed = 200.0;
+    _baseSpeed = 150.0;
     _shakeAmount = 0.0;
     _shakeDuration = 0.0;
+    _graceTimer = 0.0;
+    _lastSegmentColorIndex = null;
     _particles = [];
     _segments.clear();
     _seedCounter = DateTime.now().millisecondsSinceEpoch;
@@ -129,6 +138,16 @@ class ColorRushGame {
     // Ensure first segment matches ball color
     if (stageIndex == 0) {
       colorIdx = _ballColorIndex;
+    }
+
+    // Ensure consecutive segments have DIFFERENT colors so transitions are visible
+    if (_segments.isNotEmpty) {
+      final prevColor = _segments.last.colorIndex;
+      int attempts = 0;
+      while (colorIdx == prevColor && attempts < 10) {
+        colorIdx = rng.nextInt(numColors);
+        attempts++;
+      }
     }
 
     final width = _segmentWidth(stageIndex);
@@ -187,10 +206,24 @@ class ColorRushGame {
       }
     }
 
-    // Check collision
-    if (currentSeg != null && currentSeg.colorIndex != _ballColorIndex) {
-      _triggerCrash(ballX, trackY);
-      return;
+    // Grace period logic: when entering a new segment, give time to react
+    if (_graceTimer > 0) {
+      _graceTimer -= dt;
+    }
+
+    if (currentSeg != null) {
+      // Detect segment transition — reset grace timer
+      if (_lastSegmentColorIndex != null &&
+          currentSeg.colorIndex != _lastSegmentColorIndex) {
+        _graceTimer = _graceDuration;
+      }
+      _lastSegmentColorIndex = currentSeg.colorIndex;
+
+      // Only check collision AFTER grace period expires
+      if (currentSeg.colorIndex != _ballColorIndex && _graceTimer <= 0) {
+        _triggerCrash(ballX, trackY);
+        return;
+      }
     }
 
     // Track scoring: count segments the ball has fully passed
